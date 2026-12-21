@@ -46,11 +46,11 @@
       white-space: pre-wrap;
       word-break: break-all;
       outline: none;
+      caret-color: #31659c;
     }
     .editor-box:empty::before,
     .editor-box.cleared-caret::before {
-      content: "｜";
-      color: #31659c;
+      content: "";
     }
     .font-bar {
       margin-top: 10px;
@@ -348,7 +348,7 @@
       document.getElementById("btnDelAll").addEventListener("click", deleteAll);
       document.getElementById("btnCopyAll").addEventListener("click", copyAll);
 
-      // 初始狀態：不留任何字，只留左上方的 ｜
+      // 初始狀態：不留任何字，只留系統游標
       editor.textContent = "";
       editor.classList.add("cleared-caret");
     })();
