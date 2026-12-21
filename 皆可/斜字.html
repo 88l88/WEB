@@ -1,1 +1,369 @@
-56789
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Unicode 字體輸入器</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 12px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: #f2f4f7;
+      color: #222;
+    }
+    .app {
+      width: 1204.71px;
+      max-width: 100%;
+      margin: 0 auto;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .left {
+      width: 1175px;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .right {
+      width: 29.71px;
+      flex: 0 0 29.71px;
+      min-height: 118px;
+      background: #e9ecf2;
+      border-left: 1px solid #d5dbe4;
+      border-radius: 6px;
+    }
+    .editor-box {
+      width: 100%;
+      min-height: 118px;
+      padding: 12px 14px;
+      border: 2px solid #31659c;
+      border-radius: 8px;
+      background: #fff;
+      font-size: 22px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-all;
+      outline: none;
+    }
+    .editor-box:empty::before {
+      content: attr(data-placeholder);
+      color: #9aa3b2;
+    }
+    .editor-box.cleared-caret::before {
+      content: "｜" attr(data-placeholder);
+      color: #31659c;
+    }
+    .font-bar {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 12px;
+      background: #fff;
+      border: 1px solid #d5dce4;
+      border-radius: 8px;
+      font-size: 18px;
+    }
+    .font-bar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .action-row {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .action-btn {
+      padding: 7px 12px;
+      border: 1px solid #31659c;
+      border-radius: 6px;
+      background: #fff;
+      color: #1f4b78;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .action-btn:hover {
+      background: #eef4fa;
+    }
+    .action-btn.copy-spaced {
+      margin-left: 16px;
+    }
+    .status {
+      margin-top: 6px;
+      font-size: 13px;
+      color: #556070;
+      min-height: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="left">
+      <div
+        id="editor"
+        class="editor-box"
+        contenteditable="true"
+        data-placeholder="在這裡輸入英數（支援 3 列），會自動轉成選中的 Unicode 字體..."
+      ></div>
+
+      <div class="font-bar" id="fontBar">
+        <label><input type="radio" name="fontStyle" value="boldSans"> 𝘼</label>
+        <label><input type="radio" name="fontStyle" value="italicSans"> 𝘈</label>
+        <label><input type="radio" name="fontStyle" value="boldItalicSerif" checked> 𝑨</label>
+        <label><input type="radio" name="fontStyle" value="italicSerif"> 𝐴</label>
+      </div>
+
+      <div class="action-row">
+        <button type="button" class="action-btn" id="btnDelLast">刪除最後一個N</button>
+        <button type="button" class="action-btn" id="btnDelToSpace">刪除N至空格</button>
+        <button type="button" class="action-btn" id="btnDelLine">刪除N整列</button>
+        <button type="button" class="action-btn" id="btnDelAll">刪除全部</button>
+        <button type="button" class="action-btn copy-spaced" id="btnCopyAll">複製全部</button>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+
+    <aside class="right" aria-label="右側欄"></aside>
+  </div>
+
+  <script>
+    (function () {
+      const editor = document.getElementById("editor");
+      const statusEl = document.getElementById("status");
+      let isComposing = false;
+
+      const MAPS = {
+        boldSans: {
+          upperBase: 0x1D5D4,
+          lowerBase: 0x1D5EE,
+          digitBase: 0x1D7EC,
+        },
+        italicSans: {
+          upperBase: 0x1D608,
+          lowerBase: 0x1D622,
+          digitBase: null,
+        },
+        boldItalicSerif: {
+          upperBase: 0x1D468,
+          lowerBase: 0x1D482,
+          digitBase: 0x1D7CE,
+        },
+        italicSerif: {
+          upperBase: 0x1D434,
+          lowerBase: 0x1D44E,
+          digitBase: null,
+          overrides: { "h": "\u210E" },
+        },
+      };
+
+      const REVERSE_MAP = new Map();
+      Object.values(MAPS).forEach((cfg) => {
+        for (let i = 0; i < 26; i++) {
+          const upper = String.fromCharCode(65 + i);
+          const lower = String.fromCharCode(97 + i);
+          if (cfg.upperBase) REVERSE_MAP.set(String.fromCodePoint(cfg.upperBase + i), upper);
+          if (cfg.lowerBase) {
+            const ch = (cfg.overrides && cfg.overrides[lower]) || String.fromCodePoint(cfg.lowerBase + i);
+            REVERSE_MAP.set(ch, lower);
+          }
+        }
+        if (cfg.digitBase) {
+          for (let d = 0; d < 10; d++) {
+            REVERSE_MAP.set(String.fromCodePoint(cfg.digitBase + d), String(d));
+          }
+        }
+      });
+
+      function getSelectedStyle() {
+        const checked = document.querySelector('input[name="fontStyle"]:checked');
+        return MAPS[checked ? checked.value : "boldItalicSerif"];
+      }
+
+      function normalizeChar(ch) {
+        return REVERSE_MAP.get(ch) || ch;
+      }
+
+      function convertText(text, styleCfg) {
+        const chars = Array.from(text);
+        return chars.map((ch) => {
+          const base = normalizeChar(ch);
+          if (base >= "A" && base <= "Z" && styleCfg.upperBase) {
+            return String.fromCodePoint(styleCfg.upperBase + (base.charCodeAt(0) - 65));
+          }
+          if (base >= "a" && base <= "z" && styleCfg.lowerBase) {
+            if (styleCfg.overrides && styleCfg.overrides[base]) {
+              return styleCfg.overrides[base];
+            }
+            return String.fromCodePoint(styleCfg.lowerBase + (base.charCodeAt(0) - 97));
+          }
+          if (base >= "0" && base <= "9" && styleCfg.digitBase) {
+            return String.fromCodePoint(styleCfg.digitBase + (base.charCodeAt(0) - 48));
+          }
+          return base;
+        }).join("");
+      }
+
+      function getLines() {
+        return editor.innerText.replace(/\r\n?/g, "\n").split("\n");
+      }
+
+      function setLines(lines, notifyMsg) {
+        const joined = lines.join("\n");
+        editor.classList.toggle("cleared-caret", joined.length === 0);
+        editor.textContent = joined;
+        placeCaretAtEnd(editor);
+        if (notifyMsg) setStatus(notifyMsg);
+      }
+
+      function placeCaretAtEnd(el) {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        range.collapse(false);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+
+      function setStatus(msg) {
+        statusEl.textContent = msg;
+      }
+
+      function enforceThreeLines() {
+        const lines = getLines();
+        if (lines.length > 3) {
+          const trimmed = lines.slice(0, 3);
+          setLines(trimmed, "已限制為最多 3 列");
+          return true;
+        }
+        return false;
+      }
+
+      function applyStyleToAll() {
+        const styleCfg = getSelectedStyle();
+        const lines = getLines().slice(0, 3).map((line) => convertText(line, styleCfg));
+        setLines(lines, "已切換字體");
+      }
+
+      editor.addEventListener("compositionstart", () => {
+        isComposing = true;
+      });
+
+      editor.addEventListener("compositionend", () => {
+        isComposing = false;
+        const styleCfg = getSelectedStyle();
+        const lines = getLines().slice(0, 3).map((line) => convertText(line, styleCfg));
+        setLines(lines);
+      });
+
+      editor.addEventListener("input", () => {
+        if (isComposing) return;
+        const styleCfg = getSelectedStyle();
+        const lines = getLines().slice(0, 3).map((line) => convertText(line, styleCfg));
+        const nextText = lines.join("\n");
+        editor.classList.toggle("cleared-caret", nextText.length === 0 && !editor.classList.contains("cleared-caret"));
+        if (editor.textContent !== nextText) {
+          setLines(lines);
+        }
+        if (nextText.length > 0) {
+          editor.classList.remove("cleared-caret");
+        }
+        enforceThreeLines();
+      });
+
+      editor.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          const lines = getLines();
+          if (lines.length >= 3) {
+            e.preventDefault();
+            setStatus("已達 3 列上限");
+          }
+        }
+      });
+
+      document.querySelectorAll('input[name="fontStyle"]').forEach((radio) => {
+        radio.addEventListener("change", applyStyleToAll);
+      });
+
+      function deleteLastChar() {
+        const lines = getLines();
+        for (let i = lines.length - 1; i >= 0; i--) {
+          const chars = Array.from(lines[i]);
+          if (chars.length > 0) {
+            chars.pop();
+            lines[i] = chars.join("");
+            setLines(lines, "已刪除最後一個字元");
+            return;
+          }
+        }
+        setStatus("沒有可刪除的字元");
+      }
+
+      function deleteToSpace() {
+        const lines = getLines();
+        for (let i = lines.length - 1; i >= 0; i--) {
+          if (lines[i].length > 0) {
+            const trimmedEnd = lines[i].replace(/\s+$/, "");
+            const idx = trimmedEnd.lastIndexOf(" ");
+            lines[i] = idx >= 0 ? trimmedEnd.slice(0, idx + 1) : "";
+            setLines(lines, "已刪除至前一個空格");
+            return;
+          }
+        }
+        setStatus("沒有可刪除的內容");
+      }
+
+      function deleteCurrentLine() {
+        const lines = getLines();
+        if (lines.length === 0) return;
+        lines.pop();
+        setLines(lines.length ? lines : [""], "已刪除最後一列");
+      }
+
+      function deleteAll() {
+        editor.textContent = "";
+        editor.classList.add("cleared-caret");
+        editor.focus();
+        setStatus("已全部清空");
+      }
+
+      async function copyAll() {
+        const text = editor.innerText;
+        try {
+          await navigator.clipboard.writeText(text);
+          setStatus("已複製全部內容");
+        } catch (_) {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          setStatus("已複製全部內容");
+        }
+      }
+
+      document.getElementById("btnDelLast").addEventListener("click", deleteLastChar);
+      document.getElementById("btnDelToSpace").addEventListener("click", deleteToSpace);
+      document.getElementById("btnDelLine").addEventListener("click", deleteCurrentLine);
+      document.getElementById("btnDelAll").addEventListener("click", deleteAll);
+      document.getElementById("btnCopyAll").addEventListener("click", copyAll);
+
+      setLines([
+        "𝟴𝟴𝙡𝙡𝟴𝟴 𝟪𝟪𝘭𝘭𝟪𝟪 𝟖𝟖𝒍𝒍𝟖𝟖 𝟾𝟾𝑙𝑙𝟾𝟾",
+        "𝟴𝟴𝙡𝙡𝟴𝟴 𝟪𝟪𝘭𝘭𝟪𝟪 𝟖𝟖𝒍𝒍𝟖𝟖 𝟾𝟾𝑙𝑙𝟾𝟾",
+        "𝑬𝒏𝒈𝒍𝒊𝒔𝒉 𝒂𝒏𝒅 𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗"
+      ]);
+      document.querySelector('input[name="fontStyle"][value="boldItalicSerif"]').checked = true;
+      applyStyleToAll();
+      setStatus("已載入範例");
+    })();
+  </script>
+</body>
+</html>
