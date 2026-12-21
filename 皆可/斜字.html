@@ -47,12 +47,9 @@
       word-break: break-all;
       outline: none;
     }
-    .editor-box:empty::before {
-      content: attr(data-placeholder);
-      color: #9aa3b2;
-    }
+    .editor-box:empty::before,
     .editor-box.cleared-caret::before {
-      content: "｜" attr(data-placeholder);
+      content: "｜";
       color: #31659c;
     }
     .font-bar {
@@ -108,9 +105,8 @@
     <div class="left">
       <div
         id="editor"
-        class="editor-box"
+        class="editor-box cleared-caret"
         contenteditable="true"
-        data-placeholder="在這裡輸入英數（支援 3 列），會自動轉成選中的 Unicode 字體..."
       ></div>
 
       <div class="font-bar" id="fontBar">
@@ -267,12 +263,9 @@
         const styleCfg = getSelectedStyle();
         const lines = getLines().slice(0, 3).map((line) => convertText(line, styleCfg));
         const nextText = lines.join("\n");
-        editor.classList.toggle("cleared-caret", nextText.length === 0 && !editor.classList.contains("cleared-caret"));
+        editor.classList.toggle("cleared-caret", nextText.length === 0);
         if (editor.textContent !== nextText) {
           setLines(lines);
-        }
-        if (nextText.length > 0) {
-          editor.classList.remove("cleared-caret");
         }
         enforceThreeLines();
       });
@@ -355,14 +348,9 @@
       document.getElementById("btnDelAll").addEventListener("click", deleteAll);
       document.getElementById("btnCopyAll").addEventListener("click", copyAll);
 
-      setLines([
-        "𝟴𝟴𝙡𝙡𝟴𝟴 𝟪𝟪𝘭𝘭𝟪𝟪 𝟖𝟖𝒍𝒍𝟖𝟖 𝟾𝟾𝑙𝑙𝟾𝟾",
-        "𝟴𝟴𝙡𝙡𝟴𝟴 𝟪𝟪𝘭𝘭𝟪𝟪 𝟖𝟖𝒍𝒍𝟖𝟖 𝟾𝟾𝑙𝑙𝟾𝟾",
-        "𝑬𝒏𝒈𝒍𝒊𝒔𝒉 𝒂𝒏𝒅 𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗"
-      ]);
-      document.querySelector('input[name="fontStyle"][value="boldItalicSerif"]').checked = true;
-      applyStyleToAll();
-      setStatus("已載入範例");
+      // 初始狀態：不留任何字，只留左上方的 ｜
+      editor.textContent = "";
+      editor.classList.add("cleared-caret");
     })();
   </script>
 </body>
